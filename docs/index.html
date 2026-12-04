@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잠실 시세 예측 모델 분석</title>
+<meta name="description" content="잠실엘스·리센츠·트리지움 실거래가 예측 모델을 과거 시점으로 검증해 비교하는 분석 대시보드">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --bg:#FFFFFF; --ink:#15191F; --sub:#566070; --faint:#8791A0; --line:#E6E9EE; --wash:#F5F7FA;
+  --accent:#1B5FD8; --bad:#D32F2F; --warn:#E8912D;
+  --c-naive:#7C8696; --c-ma3:#D9822B; --c-ets:#1E9A6A; --c-theta:#8A56D6; --c-arima:#1B5FD8; --c-arima_d:#D6336C;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"IBM Plex Sans KR","Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+.wrap{max-width:1040px;margin:0 auto;padding:40px 24px 80px}
+h1{margin:0;font-size:30px;line-height:1.25;letter-spacing:-0.02em;font-weight:700}
+h2{margin:0 0 6px;font-size:20px;line-height:1.3;letter-spacing:-0.01em;font-weight:600}
+.lede{margin:6px 0 0;color:var(--sub);font-size:15px;max-width:62ch}
+.meta{margin:14px 0 0;color:var(--faint);font-size:13px}
+section{padding:36px 0 0;margin-top:36px;border-top:1px solid var(--line)}
+section>p.desc{margin:0 0 18px;color:var(--sub);font-size:14px;max-width:70ch}
+
+/* 선택 막대 */
+.controls{display:grid;gap:12px;margin-top:28px;padding:16px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--line)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.row>.k{width:64px;flex:none;font-size:13px;color:var(--faint)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+button.chip{min-height:38px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);
+  font:inherit;font-size:14px;cursor:pointer}
+button.chip:hover{border-color:#C2C8D1}
+button.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+button.chip.dim{color:var(--faint)}
+button.chip.dim[aria-pressed="true"]{color:#fff}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* 핵심 문장 */
+.finding{margin:28px 0 0;padding:18px 20px;background:var(--wash);border-left:4px solid var(--accent);border-radius:0 6px 6px 0;
+  font-size:17px;line-height:1.7;max-width:none}
+.finding b{font-weight:700}
+.finding .sm{display:block;margin-top:6px;font-size:13px;color:var(--sub)}
+.caution{margin:14px 0 0;padding:10px 14px;border:1px solid #F1D3A4;background:#FFF8EC;border-radius:6px;font-size:13px;color:#7A4A06}
+
+/* 모델 표 */
+.tablewrap{overflow-x:auto;border-top:1px solid var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th{font-weight:500;color:var(--faint);font-size:12px;text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+tr.model{cursor:pointer}
+tr.model:hover td{background:var(--wash)}
+tr.model.off td{color:var(--faint)}
+tr.model.off .name{font-weight:400}
+.name{display:flex;gap:10px;align-items:center;font-weight:600;text-align:left}
+.sw{width:14px;height:14px;border-radius:3px;flex:none;border:2px solid var(--c);background:var(--c)}
+tr.model.off .sw{background:#fff}
+.desc2{display:block;font-weight:400;font-size:12px;color:var(--faint);margin-top:2px;max-width:34ch}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;font-size:11px;background:#E8F0FD;color:var(--accent);font-weight:600;vertical-align:1px}
+.tag.best{background:#E6F5EE;color:#157A52}
+.barcell{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.bar{width:96px;height:8px;background:var(--wash);border-radius:4px;overflow:hidden;flex:none}
+.bar i{display:block;height:100%;background:var(--c);border-radius:4px}
+.num{min-width:44px;text-align:right;font-weight:600}
+.muted{color:var(--faint)}
+.pos{color:#C2410C}.neg{color:#1D4ED8}
+
+/* 차트 */
+.chartbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.chartbar .note{font-size:13px;color:var(--faint)}
+.chart{width:100%;height:440px}
+.chart.sm{height:320px}
+.empty{padding:40px 12px;text-align:center;color:var(--sub);background:var(--wash);border-radius:6px;font-size:14px}
+
+/* 이상치 표 */
+.cols{display:grid;grid-template-columns:1.6fr 1fr;gap:32px;align-items:start}
+.otable td,.otable th{padding:9px 10px;font-size:13px}
+.otable{min-width:0}
+.stat{display:flex;gap:28px;flex-wrap:wrap;margin:0 0 14px}
+.stat div{font-size:13px;color:var(--sub)}
+.stat b{display:block;font-size:24px;line-height:1.2;color:var(--ink);font-weight:700;letter-spacing:-0.02em}
+
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;padding:8px 0}
+.prose{color:var(--sub);font-size:14px;max-width:72ch}
+.prose p{margin:0 0 12px}
+.prose li{margin-bottom:6px}
+.pooled td,.pooled th{padding:9px 12px;font-size:13px}
+.pooled .best{background:#E6F5EE;font-weight:700;color:#157A52}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--faint);font-size:12px;line-height:1.7}
+[hidden]{display:none!important}
+@media (max-width:760px){
+  .wrap{padding:28px 16px 64px}
+  h1{font-size:25px}
+  .cols{grid-template-columns:1fr;gap:20px}
+  .chart{height:340px}.chart.sm{height:280px}
+  .row>.k{width:100%}
+  .finding{font-size:15px}
+  table#models{min-width:0}
+  #models .desc2{display:none}
+  #models th:nth-child(3),#models td:nth-child(3),#models th:nth-child(4),#models td:nth-child(4){display:none}
+  #models td{padding:12px 8px}
+  .bar{width:48px}
+  #models td:last-child{white-space:nowrap}
+  .otable{min-width:0}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>잠실 시세 예측 모델 분석</h1>
+    <p class="lede">잠실엘스·리센츠·트리지움의 실거래가를 과거 시점마다 예측해 보고, 실제와 얼마나 달랐는지 모델별로 비교해요.</p>
+    <p class="meta" id="meta">불러오는 중…</p>
+  </header>
+
+  <div class="controls" id="controls">
+    <div class="row"><span class="k">단지</span><div class="seg" id="comps"></div></div>
+    <div class="row"><span class="k">크기</span><div class="seg" id="sizes"></div></div>
+    <div class="row"><span class="k">몇 개월 뒤</span>
+      <div class="seg" id="hz">
+        <button type="button" class="chip" data-h="1" aria-pressed="true">1개월</button>
+        <button type="button" class="chip" data-h="2" aria-pressed="false">2개월</button>
+        <button type="button" class="chip" data-h="3" aria-pressed="false">3개월</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="body" hidden>
+    <p class="finding" id="finding"></p>
+    <p class="caution" id="caution" hidden></p>
+
+    <section id="s-chart">
+      <h2>실제 가격과 모델별 예측</h2>
+      <p class="desc" id="chartdesc"></p>
+      <div class="tablewrap">
+        <table id="models" aria-label="모델별 오차 비교"></table>
+      </div>
+      <div class="chartbar" style="margin-top:20px">
+        <span class="note" id="chartnote"></span>
+        <div class="seg" id="rng1">
+          <button type="button" class="chip" data-r="val" aria-pressed="true">검증 구간</button>
+          <button type="button" class="chip" data-r="60" aria-pressed="false">최근 5년</button>
+          <button type="button" class="chip" data-r="0" aria-pressed="false">전체</button>
+        </div>
+      </div>
+      <div id="chart1" class="chart" role="img" aria-label="실제 월평균가와 모델별 예측 차트"></div>
+    </section>
+
+    <section id="s-err">
+      <h2>시점별 예측 오차</h2>
+      <p class="desc">예측값이 실제보다 얼마나 높았는지(+) 낮았는지(−)를 %로 보여줘요. 0에 가까울수록 정확해요. 위쪽 표에서 켜 둔 모델만 나와요.</p>
+      <div id="chart2" class="chart sm" role="img" aria-label="시점별 예측 오차 차트"></div>
+    </section>
+  </div>
+
+  <section id="s-out">
+    <h2>가격 추세와 이상치</h2>
+    <p class="desc" id="outdesc"></p>
+    <div class="stat" id="outstat"></div>
+    <div class="chartbar">
+      <span class="note">점 하나가 거래 한 건이에요. 이상치는 월평균과 예측 계산에서 뺐어요.</span>
+      <div class="seg" id="rng3">
+        <button type="button" class="chip" data-r="24" aria-pressed="false">2년</button>
+        <button type="button" class="chip" data-r="60" aria-pressed="false">5년</button>
+        <button type="button" class="chip" data-r="120" aria-pressed="true">10년</button>
+        <button type="button" class="chip" data-r="0" aria-pressed="false">전체</button>
+      </div>
+    </div>
+    <div id="chart3" class="chart" role="img" aria-label="거래가 추이와 이상치 차트"></div>
+    <div class="cols" style="margin-top:20px">
+      <div>
+        <div class="tablewrap"><table class="otable" id="otable"></table></div>
+      </div>
+      <div class="prose" id="oside"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>모든 단지·크기를 합친 오차</h2>
+    <p class="desc">단지와 크기를 가리지 않고 모든 검증 결과를 한데 모은 평균 오차(MAPE, %)예요. 가장 낮은 값에 초록색을 칠했어요.</p>
+    <div class="tablewrap"><table class="pooled" id="pooled"></table></div>
+    <details>
+      <summary>검증 방법과 한계</summary>
+      <div class="prose" id="method"></div>
+    </details>
+  </section>
+
+  <footer>자료: 국토교통부 실거래가 공개시스템(공공데이터포털 Open API). 월평균가는 이상치를 뺀 거래의 평균이고, 계약 후 신고까지 시차가 있어 최근 달은 거래가 덜 모였을 수 있어요. 예측은 통계 모델의 추정치로 투자 판단의 근거가 되지 않아요.</footer>
+</div>
+
+<script src="vendor/plotly-basic.min.js"></script>
+<script>
+(function () {
+  var D = null;
+  var st = { cid: null, size: null, h: 1, on: {}, r1: "val", r3: 120 };
+  var $ = function (id) { return document.getElementById(id); };
+  var MC = { naive: "#7C8696", ma3: "#D9822B", ets: "#1E9A6A", theta: "#8A56D6", arima: "#1B5FD8", arima_d: "#D6336C" };
+
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function won(p) {
+    var e = Math.floor(p / 10000), m = Math.round(p % 10000);
+    if (!e) return m.toLocaleString("ko-KR") + "만";
+    return m ? e + "억 " + m.toLocaleString("ko-KR") + "만" : e + "억";
+  }
+  function eok(p) { return (p / 10000).toFixed(2); }
+  function mname(id) { return D.models.filter(function (m) { return m.id === id; })[0].name; }
+  function cur() { return D.series.filter(function (s) { return s.c === st.cid && s.size === st.size; })[0]; }
+  function mdate(ym) { return ym + "-01"; }
+  function monthsBack(ym, n) {            // n 개월 전 (음수면 n 개월 뒤)
+    var t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5)) - 1 - n;
+    return Math.floor(t / 12) + "-" + String(t % 12 + 1).padStart(2, "0");
+  }
+  function validCount(s) { return s.origins.length; }
+
+  /* ------------------------------------------------ 선택 막대 */
+  function comps() {
+    var seen = {}, out = [];
+    D.series.forEach(function (s) { if (!seen[s.c]) { seen[s.c] = 1; out.push({ id: s.c, name: s.cname }); } });
+    return out;
+  }
+  function renderControls() {
+    var box = $("comps"); clear(box);
+    comps().forEach(function (c) {
+      var b = el("button", "chip", c.name); b.type = "button";
+      b.setAttribute("aria-pressed", String(c.id === st.cid));
+      b.addEventListener("click", function () { pick(c.id, null); });
+      box.appendChild(b);
+    });
+    var sb = $("sizes"); clear(sb);
+    D.series.filter(function (s) { return s.c === st.cid; }).forEach(function (s) {
+      var low = validCount(s) < 12;
+      var b = el("button", "chip" + (low ? " dim" : ""), s.size + "㎡"); b.type = "button";
+      if (low) b.title = validCount(s) ? "검증할 수 있는 시점이 적어요" : "거래가 드물어 예측 검증을 못 했어요";
+      b.setAttribute("aria-pressed", String(s.size === st.size));
+      b.addEventListener("click", function () { pick(st.cid, s.size); });
+      sb.appendChild(b);
+    });
+    Array.prototype.forEach.call($("hz").children, function (b) { b.setAttribute("aria-pressed", String(Number(b.dataset.h) === st.h)); });
+  }
+  function pick(cid, size) {
+    st.cid = cid;
+    if (size === null) {
+      var list = D.series.filter(function (s) { return s.c === cid; });
+      var best = list.slice().sort(function (a, b) { return validCount(b) - validCount(a); })[0];
+      size = best.size;
+    }
+    st.size = size; defaultModels(); render();
+  }
+
+  /* ------------------------------------------------ 지표 */
+  function mt(s, id) { return (s.metrics[id] || {})[String(st.h)] || null; }
+  function ranked(s) {
+    return D.models.filter(function (m) { return mt(s, m.id); })
+      .sort(function (a, b) { return mt(s, a.id).mape - mt(s, b.id).mape; });
+  }
+  function defaultModels() {
+    var s = cur(), r = ranked(s), on = {};
+    on.naive = true; on.arima = true;
+    if (r.length) on[r[0].id] = true;
+    st.on = on;
+  }
+
+  /* ------------------------------------------------ 핵심 문장 */
+  function renderFinding(s) {
+    var f = $("finding"), cau = $("caution");
+    clear(f);
+    var r = ranked(s);
+    if (!r.length) { f.textContent = "이 크기는 거래가 드물어 예측을 검증하지 못했어요. 아래 가격 추세와 이상치만 볼 수 있어요."; cau.hidden = true; return; }
+    var best = r[0], bm = mt(s, best.id), nv = mt(s, "naive"), ar = mt(s, "arima");
+    f.appendChild(document.createTextNode(s.cname + " " + s.size + "㎡, " + st.h + "개월 뒤 예측에서 평균 오차가 가장 작은 모델은 "));
+    f.appendChild(el("b", "", best.name + " " + bm.mape + "%"));
+    var tail = "예요.";
+    if (ar && best.id !== "arima") tail += " 앱에서 쓰는 ARIMA는 " + ar.mape + "%";
+    else if (ar) tail += " 앱에서 쓰는 ARIMA가 가장 작아요";
+    if (nv && best.id !== "naive" && best.id !== "arima") tail += ", 가격이 그대로라고 본 단순 모델은 " + nv.mape + "%예요.";
+    else if (nv && best.id === "arima") tail += ". 가격이 그대로라고 본 단순 모델은 " + nv.mape + "%예요.";
+    else if (nv && best.id !== "naive") tail += ".";
+    else if (ar) tail += "예요.";
+    f.appendChild(document.createTextNode(tail));
+    var gap = nv ? nv.mape - bm.mape : 0;
+    var dirBest = D.models.filter(function (m) { return mt(s, m.id) && mt(s, m.id).dir !== null; })
+      .sort(function (a, b) { return mt(s, b.id).dir - mt(s, a.id).dir; })[0];
+    var line = best.id === "naive"
+      ? "가격이 그대로라고 본 단순 모델이 가장 정확했어요. 이 구간에서는 더 정교한 모델이 오차를 줄이지 못했어요."
+      : gap < 0.3
+      ? "가격이 그대로라고 본 단순 모델과 오차 차이가 " + gap.toFixed(2) + "%p라서 큰 차이가 없어요."
+      : "가격이 그대로라고 본 단순 모델보다 " + gap.toFixed(1) + "%p 더 정확했어요. 다만 검증 시점이 " + bm.n + "개뿐이라 우연일 수 있어요.";
+    if (dirBest) line += " 오르는지 내리는지를 가장 잘 맞힌 모델은 " + dirBest.name + "(" + mt(s, dirBest.id).dir + "%)이에요.";
+    f.appendChild(el("span", "sm", line));
+    if (validCount(s) < 12) { cau.hidden = false; cau.textContent = "이 크기는 검증할 수 있는 시점이 " + validCount(s) + "개뿐이라 오차 비교의 신뢰도가 낮아요. 참고만 해 주세요."; }
+    else cau.hidden = true;
+  }
+
+  /* ------------------------------------------------ 모델 표 */
+  function renderTable(s) {
+    var t = $("models"); clear(t);
+    var th = el("thead"), hr = el("tr");
+    ["모델", "평균 오차", "방향 적중", "치우침", "다음 달 예측"].forEach(function (x) { hr.appendChild(el("th", "", x)); });
+    th.appendChild(hr); t.appendChild(th);
+    var tb = el("tbody"), r = ranked(s), max = 0;
+    r.forEach(function (m) { max = Math.max(max, mt(s, m.id).mape); });
+    var order = r.concat(D.models.filter(function (m) { return !mt(s, m.id); }));
+    order.forEach(function (m, i) {
+      var x = mt(s, m.id), tr = el("tr", "model" + (st.on[m.id] ? "" : " off"));
+      tr.style.setProperty("--c", MC[m.id]);
+      tr.tabIndex = 0; tr.setAttribute("role", "switch"); tr.setAttribute("aria-checked", String(!!st.on[m.id]));
+      var td = el("td"), nm = el("div", "name"), sw = el("span", "sw");
+      var box = el("div"); var line = el("div");
+      line.appendChild(document.createTextNode(m.name));
+      if (m.id === "arima") line.appendChild(el("span", "tag", "앱에서 사용"));
+      if (x && i === 0) line.appendChild(el("span", "tag best", "오차 최소"));
+      box.appendChild(line); box.appendChild(el("span", "desc2", m.desc));
+      nm.appendChild(sw); nm.appendChild(box); td.appendChild(nm); tr.appendChild(td);
+      if (x) {
+        var c1 = el("td"), bc = el("div", "barcell"), bar = el("div", "bar"), fill = el("i");
+        fill.style.width = Math.max(4, x.mape / max * 100) + "%"; bar.appendChild(fill);
+        bc.appendChild(bar); bc.appendChild(el("span", "num", x.mape + "%")); c1.appendChild(bc); tr.appendChild(c1);
+        tr.appendChild(el("td", "", x.dir === null ? "–" : x.dir + "%"));
+        var bi = x.bias, c3 = el("td", bi > 0.5 ? "pos" : bi < -0.5 ? "neg" : "muted", (bi > 0 ? "+" : "") + bi + "%");
+        c3.title = "+는 실제보다 높게, −는 낮게 예측하는 경향"; tr.appendChild(c3);
+      } else {
+        var c = el("td", "muted", "검증 못 함"); c.colSpan = 3; tr.appendChild(c);
+      }
+      var lp = s.latest && s.latest[m.id] ? s.latest[m.id][0] : null;
+      tr.appendChild(el("td", "", lp ? won(lp.p) : "–"));
+      var toggle = function () { st.on[m.id] = !st.on[m.id]; renderTable(s); renderCharts(s); };
+      tr.addEventListener("click", toggle);
+      tr.addEventListener("keydown", function (e) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    $("chartdesc").textContent = "표에서 모델을 눌러 켜고 끌 수 있어요. 오차는 " + st.h + "개월 뒤를 맞혔을 때, 실제 월평균가와 얼마나 달랐는지의 평균(%)이에요. 방향 적중은 오른다·내린다를 맞힌 비율이고, 50%면 동전 던지기와 같아요.";
+  }
+
+  /* ------------------------------------------------ 차트 공통 */
+  var FONT = { family: "IBM Plex Sans KR, Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif", size: 12, color: "#566070" };
+  function baseLayout(extra) {
+    var l = { paper_bgcolor: "#fff", plot_bgcolor: "#fff", font: FONT, margin: { l: 52, r: 16, t: 8, b: 40 },
+      xaxis: { gridcolor: "#F0F2F5", linecolor: "#CBD1D9", tickformat: "%y.%m", hoverformat: "%Y.%m" },
+      yaxis: { gridcolor: "#F0F2F5", zeroline: false, ticksuffix: "억" },
+      legend: { orientation: "h", y: 1.1 }, hovermode: "x unified", hoverlabel: { font: FONT, bgcolor: "#fff", bordercolor: "#CBD1D9" },
+      showlegend: false };
+    Object.keys(extra || {}).forEach(function (k) { l[k] = extra[k]; });
+    return l;
+  }
+  var CFG = { displayModeBar: false, responsive: true };
+
+  function rangeFor1(s) {
+    var first = s.actual[0][0], last = s.actual[s.actual.length - 1][0];
+    var endY = monthsBack(last, -3);
+    var start;
+    if (st.r1 === "val") start = monthsBack(s.origins.length ? s.origins[0] : last, 12);
+    else if (st.r1 === "0") start = first;
+    else start = monthsBack(last, Number(st.r1));
+    if (start < first) start = first;
+    return [mdate(start), mdate(endY)];
+  }
+
+  function renderChart1(s) {
+    var box = $("chart1");
+    var r = ranked(s);
+    if (!r.length) { box.textContent = ""; box.appendChild(el("div", "empty", "예측을 검증할 수 있는 시점이 없어요.")); return; }
+    var traces = [];
+    var lastM = s.actual[s.actual.length - 1];
+    traces.push({
+      x: s.actual.map(function (a) { return mdate(a[0]); }), y: s.actual.map(function (a) { return a[1] / 10000; }),
+      customdata: s.actual.map(function (a) { return a[2]; }),
+      name: "실제 월평균", mode: "lines+markers", line: { color: "#15191F", width: 2.5 },
+      marker: { size: 6, color: s.actual.map(function (a) { return a[2] < 3 ? "#fff" : "#15191F"; }), line: { color: "#15191F", width: 1.5 } },
+      hovertemplate: "%{y:.2f}억 (%{customdata}건)"
+    });
+    var h = String(st.h);
+    D.models.forEach(function (m) {
+      if (!st.on[m.id]) return;
+      var p = (s.pred[m.id] || {})[h] || [];
+      if (p.length) traces.push({
+        x: p.map(function (q) { return mdate(q[0]); }), y: p.map(function (q) { return q[1] / 10000; }),
+        name: m.name, mode: "lines", line: { color: MC[m.id], width: 1.8 }, legendgroup: m.id,
+        hovertemplate: "%{y:.2f}억"
+      });
+      var lt = s.latest && s.latest[m.id];
+      if (lt) {
+        if (m.id === "arima") {
+          var xs = [mdate(lastM[0])].concat(lt.map(function (q) { return mdate(q.m); }));
+          var hi = [lastM[1] / 10000].concat(lt.map(function (q) { return q.hi / 10000; }));
+          var lo = [lastM[1] / 10000].concat(lt.map(function (q) { return q.lo / 10000; }));
+          traces.push({ x: xs.concat(xs.slice().reverse()), y: hi.concat(lo.slice().reverse()), fill: "toself", fillcolor: "rgba(27,95,216,0.10)",
+            line: { width: 0 }, hoverinfo: "skip", name: "ARIMA 80% 범위", legendgroup: m.id });
+        }
+        traces.push({
+          x: [mdate(lastM[0])].concat(lt.map(function (q) { return mdate(q.m); })),
+          y: [lastM[1] / 10000].concat(lt.map(function (q) { return q.p / 10000; })),
+          name: m.name + " 앞으로", mode: "lines+markers", line: { color: MC[m.id], width: 2, dash: "dot" },
+          marker: { size: 6, color: "#fff", line: { color: MC[m.id], width: 2 } }, legendgroup: m.id, hovertemplate: "%{y:.2f}억 (앞으로)"
+        });
+      }
+    });
+    var lay = baseLayout({ xaxis: Object.assign({}, baseLayout().xaxis, { range: rangeFor1(s), autorange: false }) });
+    lay.shapes = [{ type: "line", xref: "x", yref: "paper", x0: mdate(lastM[0]), x1: mdate(lastM[0]), y0: 0, y1: 1, line: { color: "#CBD1D9", width: 1, dash: "dash" } }];
+    lay.annotations = [{ x: mdate(lastM[0]), y: 1, yref: "paper", xanchor: "right", yanchor: "top", showarrow: false, text: "여기까지 실제 ", font: { size: 11, color: "#8791A0" } }];
+    Plotly.react(box, traces, lay, CFG);
+    $("chartnote").textContent = "검은 선이 실제 월평균가예요. 속이 빈 점은 그 달 거래가 3건보다 적다는 뜻이에요. 점선은 가장 최근 시점에서 본 앞으로의 예측이에요.";
+  }
+
+  function renderChart2(s) {
+    var box = $("chart2");
+    var r = ranked(s);
+    if (!r.length) { box.textContent = ""; $("s-err").hidden = true; return; }
+    $("s-err").hidden = false;
+    var act = {}; s.actual.forEach(function (a) { act[a[0]] = a[1]; });
+    var traces = [];
+    D.models.forEach(function (m) {
+      if (!st.on[m.id]) return;
+      var p = ((s.pred[m.id] || {})[String(st.h)] || []).filter(function (q) { return act[q[0]]; });
+      if (!p.length) return;
+      traces.push({ x: p.map(function (q) { return mdate(q[0]); }), y: p.map(function (q) { return (q[1] / act[q[0]] - 1) * 100; }),
+        name: m.name, mode: "lines+markers", line: { color: MC[m.id], width: 1.8 }, marker: { size: 4 }, hovertemplate: "%{y:+.1f}%" });
+    });
+    var lay = baseLayout({ margin: { l: 52, r: 16, t: 8, b: 40 } });
+    lay.yaxis = { gridcolor: "#F0F2F5", zeroline: true, zerolinecolor: "#15191F", zerolinewidth: 1.2, ticksuffix: "%" };
+    lay.xaxis = Object.assign({}, lay.xaxis, { range: [mdate(monthsBack(s.origins[0], -st.h)), mdate(monthsBack(s.actual[s.actual.length - 1][0], -1))], autorange: false });
+    if (!traces.length) { box.textContent = ""; box.appendChild(el("div", "empty", "표에서 모델을 하나 이상 켜 주세요.")); return; }
+    Plotly.react(box, traces, lay, CFG);
+  }
+
+  function renderCharts(s) { renderChart1(s); renderChart2(s); }
+
+  /* ------------------------------------------------ 가격 추세·이상치 */
+  function renderOutliers(s) {
+    var tx = s.tx, n = tx.d.length, o = 0, dr = 0;
+    var act = {}; s.actual.forEach(function (a) { act[a[0]] = a[1]; });
+    var rows = [];
+    for (var i = 0; i < n; i++) {
+      if (tx.f[i] === 2) { o++; var m = act[tx.d[i].slice(0, 7)]; rows.push({ d: tx.d[i], p: tx.p[i], dev: m ? (tx.p[i] / m - 1) * 100 : null }); }
+      if (tx.f[i] === 1) dr++;
+    }
+    var stat = $("outstat"); clear(stat);
+    [[n.toLocaleString("ko-KR") + "건", "전체 거래"], [o + "건", "이상치 (" + (o / n * 100).toFixed(1) + "%)"], [dr.toLocaleString("ko-KR") + "건", "직거래 (이상치 제외)"]].forEach(function (x) {
+      var d = el("div"); d.appendChild(el("b", "", x[0])); d.appendChild(document.createTextNode(x[1])); stat.appendChild(d);
+    });
+    $("outdesc").textContent = s.cname + " " + s.size + "㎡의 실제 거래 전체예요. 주변 거래보다 유난히 싸거나 비싼 거래를 따로 표시했어요.";
+
+    var cut = null;
+    if (st.r3) { var lastD = tx.d[n - 1].slice(0, 7); cut = monthsBack(lastD, st.r3) + "-01"; }
+    var g = { nx: [], ny: [], dx: [], dy: [], ox: [], oy: [] };
+    for (var j = 0; j < n; j++) {
+      if (cut && tx.d[j] < cut) continue;
+      var k = tx.f[j] === 2 ? "o" : tx.f[j] === 1 ? "d" : "n";
+      g[k + "x"].push(tx.d[j]); g[k + "y"].push(tx.p[j] / 10000);
+    }
+    var traces = [
+      { x: g.nx, y: g.ny, name: "일반 거래", mode: "markers", marker: { size: 4, color: "rgba(86,96,112,0.35)" }, hovertemplate: "%{x|%Y.%m.%d} %{y:.2f}억" },
+      { x: g.dx, y: g.dy, name: "직거래", mode: "markers", marker: { size: 6, color: "#fff", line: { color: "#E8912D", width: 1.5 } }, hovertemplate: "직거래 %{x|%Y.%m.%d} %{y:.2f}억" },
+      { x: g.ox, y: g.oy, name: "이상치", mode: "markers", marker: { size: 9, color: "#D32F2F", symbol: "x", line: { color: "#D32F2F", width: 2 } }, hovertemplate: "이상치 %{x|%Y.%m.%d} %{y:.2f}억" },
+      { x: s.actual.map(function (a) { return a[0] + "-15"; }), y: s.actual.map(function (a) { return a[1] / 10000; }), name: "월평균", mode: "lines", line: { color: "#15191F", width: 2 }, hovertemplate: "월평균 %{y:.2f}억" }
+    ];
+    var lay = baseLayout({ showlegend: true, hovermode: "closest" });
+    lay.xaxis = Object.assign({}, lay.xaxis, { tickformat: "%Y" });
+    if (cut) { lay.xaxis.range = [cut, monthsBack(tx.d[n - 1].slice(0, 7), -1) + "-01"]; lay.xaxis.autorange = false; }
+    Plotly.react($("chart3"), traces, lay, CFG);
+
+    var t = $("otable"); clear(t);
+    var th = el("thead"), hr = el("tr");
+    ["날짜", "가격", "그 달 월평균 대비"].forEach(function (x) { hr.appendChild(el("th", "", x)); });
+    th.appendChild(hr); t.appendChild(th);
+    var tb = el("tbody");
+    rows.sort(function (a, b) { return Math.abs(b.dev || 0) - Math.abs(a.dev || 0); }).slice(0, 10).forEach(function (r) {
+      var tr = el("tr"); tr.appendChild(el("td", "", r.d.replace(/-/g, ".")));
+      tr.appendChild(el("td", "", won(r.p)));
+      tr.appendChild(el("td", r.dev > 0 ? "pos" : "neg", r.dev === null ? "–" : (r.dev > 0 ? "+" : "") + r.dev.toFixed(0) + "%"));
+      tb.appendChild(tr);
+    });
+    if (!rows.length) { var e = el("tr"); var c = el("td", "muted", "이 크기에는 이상치가 없어요."); c.colSpan = 3; e.appendChild(c); tb.appendChild(e); }
+    t.appendChild(tb);
+    var side = $("oside"); clear(side);
+    side.appendChild(el("p", "", "이상치는 같은 단지·크기의 앞뒤 120일 거래 중앙값에서 25% 넘게 벗어난 거래예요. 증여성 거래나 신고 오류일 수도 있지만, 데이터만으로는 이유를 알 수 없어서 삭제하지 않고 표시만 해요."));
+    side.appendChild(el("p", "", "표는 그 달 월평균과 가장 크게 달랐던 거래 10건이에요."));
+  }
+
+  /* ------------------------------------------------ 합산 표·방법 */
+  function renderPooled() {
+    var t = $("pooled"); clear(t);
+    var th = el("thead"), hr = el("tr");
+    ["모델", "1개월 뒤", "2개월 뒤", "3개월 뒤", "방향 적중(1개월)", "검증 횟수(1개월)"].forEach(function (x) { hr.appendChild(el("th", "", x)); });
+    th.appendChild(hr); t.appendChild(th);
+    var best = {};
+    ["1", "2", "3"].forEach(function (h) {
+      var b = null; D.models.forEach(function (m) { var x = D.pooled[m.id][h]; if (x && (b === null || x.mape < D.pooled[b][h].mape)) b = m.id; });
+      best[h] = b;
+    });
+    var tb = el("tbody");
+    D.models.forEach(function (m) {
+      var tr = el("tr"); tr.appendChild(el("td", "", m.name + (m.id === "arima" ? " (앱)" : "")));
+      ["1", "2", "3"].forEach(function (h) {
+        var x = D.pooled[m.id][h]; tr.appendChild(el("td", best[h] === m.id ? "best" : "", x ? x.mape + "%" : "–"));
+      });
+      var p1 = D.pooled[m.id]["1"];
+      tr.appendChild(el("td", "muted", p1 && p1.dir !== null ? p1.dir + "%" : "–"));
+      tr.appendChild(el("td", "muted", p1 ? p1.n + "건" : "–"));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+
+    var mth = $("method"); clear(mth);
+    var items = [
+      "롤링 검증: 과거의 각 달에 와서 \"그때까지의 데이터만\" 보고 1·2·3개월 뒤를 예측해요. 그 뒤 실제 월평균가와 비교해요. 최근 " + D.origins + "개월을 시점으로 삼았어요.",
+      "학습 구간: 시점마다 최근 " + D.window + "개월의 월평균가(이상치 제외)를 로그로 바꿔 모델에 넣어요. 거래가 없는 달은 앞뒤 값을 이어서 채워요.",
+      "평가: 실제 거래가 있던 달만 비교해요. 평균 오차(MAPE)는 |예측÷실제−1|의 평균이고, 방향 적중은 시점 가격 대비 오르내림을 맞힌 비율이에요.",
+      "월평균가의 한계: 같은 달이라도 층·동·거래 성격이 달라 평균이 흔들려요. 거래가 적은 달은 특히 그래요. 이 오차의 상당 부분은 모델이 아니라 이 흔들림에서 나와요.",
+      "표본이 적어요: 단지·크기별 검증 시점은 많아야 " + D.origins + "개이고, 서로 겹치는 구간이라 독립적이지 않아요. 모델 사이의 작은 차이는 우연일 수 있어요.",
+      "이상치 기준: " + D.outlier_rule + "."
+    ];
+    var ul = el("ul"); items.forEach(function (x) { ul.appendChild(el("li", "", x)); }); mth.appendChild(ul);
+  }
+
+  /* ------------------------------------------------ 전체 */
+  function render() {
+    renderControls();
+    var s = cur();
+    var has = validCount(s) > 0;
+    $("body").hidden = !has;
+    if (has) { renderFinding(s); renderTable(s); renderCharts(s); }
+    else { $("finding").textContent = ""; }
+    renderOutliers(s);
+    if (!has) {
+      // 검증이 없을 때도 이유를 한 줄로 알려준다
+      var e = $("s-out"); var old = $("novalid"); if (old) old.remove();
+      var p = el("p", "caution", s.cname + " " + s.size + "㎡는 거래가 드물어 예측을 검증하지 못했어요. 가격 추세와 이상치만 볼 수 있어요."); p.id = "novalid";
+      e.insertBefore(p, e.children[1]);
+    } else { var o2 = $("novalid"); if (o2) o2.remove(); }
+  }
+
+  function bind() {
+    $("hz").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; st.h = Number(b.dataset.h); render(); });
+    $("rng1").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return; st.r1 = b.dataset.r;
+      Array.prototype.forEach.call(this.children, function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+      renderChart1(cur());
+    });
+    $("rng3").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return; st.r3 = Number(b.dataset.r);
+      Array.prototype.forEach.call(this.children, function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+      renderOutliers(cur());
+    });
+  }
+
+  fetch("./data/backtest.json", { cache: "no-cache" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      D = d;
+      var dt = d.data_updated ? new Date(d.data_updated).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }) : "";
+      $("meta").textContent = "실거래 데이터 " + dt + " 기준 · 거래 " + d.source_count.toLocaleString("ko-KR") + "건 · 검증 시점 최근 " + d.origins + "개월 · 모델 " + d.models.length + "개";
+      bind(); renderPooled();
+      var first = d.series.slice().sort(function (a, b) { return validCount(b) - validCount(a); })[0];
+      st.cid = first.c; st.size = first.size; defaultModels(); render();
+    })
+    .catch(function () {
+      $("meta").textContent = "데이터를 불러오지 못했어요. data/backtest.json 파일이 있는지 확인해 주세요.";
+    });
+})();
+</script>
+</body>
+</html>
