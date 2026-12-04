@@ -75,6 +75,7 @@ tr.model.off .sw{background:#fff}
 .chartbar .note{font-size:13px;color:var(--faint)}
 .chart{width:100%;height:440px}
 .chart.sm{height:320px}
+#chart4{max-width:760px;height:540px;margin:0 auto}
 .empty{padding:40px 12px;text-align:center;color:var(--sub);background:var(--wash);border-radius:6px;font-size:14px}
 
 /* 이상치 표 */
@@ -107,6 +108,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
   h1{font-size:25px}
   .cols{grid-template-columns:1fr;gap:20px}
   .chart{height:340px}.chart.sm{height:280px}
+  #chart4{height:460px}
   .row>.k{width:100%}
   .finding{font-size:15px}
   table#models{min-width:0}
@@ -583,20 +585,20 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
       }
     }
     var ymin = Math.min.apply(null, ys), ymax = Math.max.apply(null, ys), pad = Math.max((ymax - ymin) * 0.1, 0.3);
-    var lay = baseLayout({ showlegend: true, hovermode: "closest", margin: { l: 56, r: 24, t: 64, b: 84 } });
+    var lay = baseLayout({ showlegend: true, hovermode: "closest", margin: { l: 56, r: 20, t: 64, b: 96 } });
     lay.title = { text: s.cname + " " + s.size + "㎡ 거래가 추이", x: 0.01, xanchor: "left", font: { size: 17, color: "#15191F", family: FONT.family } };
     lay.legend = { orientation: "h", x: 1, xanchor: "right", y: 1.13, font: { size: 12 } };
     lay.xaxis = Object.assign({}, lay.xaxis, { range: [x0, x1], autorange: false, tickformat: "%y.%m", hoverformat: "%Y.%m.%d" });
     lay.yaxis = Object.assign({}, lay.yaxis, { range: [ymin - pad, ymax + pad], autorange: false, tickformat: ".1f", ticksuffix: "억" });
-    lay.annotations = [{ xref: "paper", yref: "paper", x: 0, y: 0, yshift: -54, xanchor: "left", yanchor: "top", showarrow: false, align: "left",
+    lay.annotations = [{ xref: "paper", yref: "paper", x: 0, y: 0, yshift: -56, xanchor: "left", yanchor: "top", showarrow: false, align: "left",
       font: { size: 11, color: "#8791A0" },
-      text: "자료: 국토교통부 실거래가 공개시스템 · 월 평균은 이상치를 뺀 거래의 평균" + (visF.length ? " · 점선은 " + mname(st.apModel) + " 예측(참고용)" : "") }];
+      text: "자료: 국토교통부 실거래가 공개시스템<br>월 평균은 이상치를 뺀 거래의 평균" + (visF.length ? " · 점선은 " + mname(st.apModel) + " 예측(참고용)" : "") }];
     Plotly.react(box, traces, lay, CFG);
   }
   function saveApp() {
     var s = cur(); if (!s) return;
     var from = $("ap-from").value, to = $("ap-to").value;
-    Plotly.downloadImage($("chart4"), { format: "png", width: 1400, height: 760, scale: 2,
+    Plotly.downloadImage($("chart4"), { format: "png", width: 1100, height: 780, scale: 2,
       filename: "jamsil_" + s.c + "_" + s.size + "_" + from.replace("-", "") + "-" + to.replace("-", "") });
   }
 
